@@ -37,9 +37,15 @@
             <option value="week">按周</option>
             <option value="month">按月</option>
           </select>
+          <span class="muted analysis-date-label">开始</span>
+          <input type="date" id="startDateInput" class="analysis-date-input">
+          <span class="muted analysis-date-label">结束</span>
+          <input type="date" id="endDateInput" class="analysis-date-input">
+          <button id="clearDateBtn" type="button" class="secondary">重置范围</button>
           <button id="refreshAnalysisBtn" type="button">刷新分析</button>
         </div>
       </div>
+      <div class="analysis-range-info" id="analysisRangeInfo"></div>
       <div class="analysis-summary" id="analysisSummary"></div>
       <div class="analysis-chart-area" id="analysisChartArea"></div>
     </section>

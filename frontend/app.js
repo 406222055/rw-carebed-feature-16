@@ -2,7 +2,9 @@ const state = {
   role: "family",
   overview: null,
   analysis: null,
-  granularity: "day"
+  granularity: "day",
+  startDate: "",
+  endDate: ""
 };
 
 const roleSelect = document.querySelector("#roleSelect");
@@ -15,7 +17,11 @@ const toast = document.querySelector("#toast");
 const analysisPanel = document.querySelector("#analysisPanel");
 const analysisSummary = document.querySelector("#analysisSummary");
 const analysisChartArea = document.querySelector("#analysisChartArea");
+const analysisRangeInfo = document.querySelector("#analysisRangeInfo");
 const granularitySelect = document.querySelector("#granularitySelect");
+const startDateInput = document.querySelector("#startDateInput");
+const endDateInput = document.querySelector("#endDateInput");
+const clearDateBtn = document.querySelector("#clearDateBtn");
 const refreshAnalysisBtn = document.querySelector("#refreshAnalysisBtn");
 
 const careLabels = {
@@ -67,7 +73,15 @@ async function loadAnalysis() {
     return;
   }
   try {
-    state.analysis = await request(`/api/approval-analysis?granularity=${state.granularity}`);
+    const params = new URLSearchParams();
+    params.set("granularity", state.granularity);
+    if (state.startDate) {
+      params.set("startDate", state.startDate);
+    }
+    if (state.endDate) {
+      params.set("endDate", state.endDate);
+    }
+    state.analysis = await request(`/api/approval-analysis?${params.toString()}`);
   } catch (error) {
     state.analysis = null;
   }
@@ -116,10 +130,23 @@ function renderAnalysis() {
   analysisPanel.hidden = false;
 
   if (!state.analysis) {
+    analysisRangeInfo.innerHTML = "";
     analysisSummary.innerHTML = `<div class="analysis-empty">暂无分析数据，请点击"刷新分析"加载</div>`;
     analysisChartArea.innerHTML = "";
     return;
   }
+
+  const range = state.analysis.range;
+  const startLabel = range.startDate ? new Date(range.startDate).toLocaleDateString("zh-CN") : "无限制";
+  const endLabel = range.endDate ? new Date(range.endDate).toLocaleDateString("zh-CN") : "无限制";
+  const defaultHint = range.isDefault ? '<span class="analysis-default-hint">（默认近 30 天）</span>' : '<span class="analysis-custom-hint">（已指定范围）</span>';
+  analysisRangeInfo.innerHTML = `
+    <div class="analysis-range-display">
+      <span class="analysis-range-label">统计区间：</span>
+      <span class="analysis-range-value">${startLabel} 至 ${endLabel}</span>
+      ${defaultHint}
+    </div>
+  `;
 
   analysisSummary.innerHTML = state.analysis.stages.map(stage => `
     <article class="analysis-summary-card">
@@ -376,6 +403,33 @@ granularitySelect.addEventListener("change", async event => {
   state.granularity = event.target.value;
   await loadAnalysis();
   render();
+});
+startDateInput.addEventListener("change", event => {
+  const value = event.target.value;
+  if (value && state.endDate && value > state.endDate) {
+    showToast("开始日期不能晚于结束日期");
+    event.target.value = state.startDate;
+    return;
+  }
+  state.startDate = value;
+});
+endDateInput.addEventListener("change", event => {
+  const value = event.target.value;
+  if (value && state.startDate && value < state.startDate) {
+    showToast("结束日期不能早于开始日期");
+    event.target.value = state.endDate;
+    return;
+  }
+  state.endDate = value;
+});
+clearDateBtn.addEventListener("click", async () => {
+  state.startDate = "";
+  state.endDate = "";
+  startDateInput.value = "";
+  endDateInput.value = "";
+  await loadAnalysis();
+  render();
+  showToast("时间范围已重置为默认");
 });
 refreshAnalysisBtn.addEventListener("click", async () => {
   try {

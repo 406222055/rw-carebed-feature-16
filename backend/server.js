@@ -218,11 +218,51 @@ function formatDurationMinutes(ms) {
   return Math.max(0, Math.round(ms / 60000));
 }
 
-function analyzeStageWaits(store, granularity = "day") {
+function parseLocalDate(dateString) {
+  const parts = dateString.split("-");
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10) - 1;
+  const day = parseInt(parts[2], 10);
+  const d = new Date();
+  d.setFullYear(year, month, day);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function formatLocalDateISO(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}T00:00:00.000Z`;
+}
+
+function analyzeStageWaits(store, granularity = "day", startDate = null, endDate = null) {
+  const now = new Date();
+  let effectiveStart = startDate ? parseLocalDate(startDate) : null;
+  let effectiveEnd = endDate ? parseLocalDate(endDate) : null;
+
+  if (!effectiveStart && !effectiveEnd) {
+    effectiveEnd = new Date();
+    effectiveEnd.setHours(23, 59, 59, 999);
+    effectiveStart = new Date(effectiveEnd);
+    effectiveStart.setDate(effectiveStart.getDate() - 29);
+    effectiveStart.setHours(0, 0, 0, 0);
+  } else {
+    if (effectiveStart) {
+      effectiveStart.setHours(0, 0, 0, 0);
+    }
+    if (effectiveEnd) {
+      effectiveEnd.setHours(23, 59, 59, 999);
+    }
+  }
+
   const stageBuckets = {};
   STAGE_DEFINITIONS.forEach(stage => {
     stageBuckets[stage.key] = {};
   });
+
+  const effectiveStartTime = effectiveStart ? effectiveStart.getTime() : -Infinity;
+  const effectiveEndTime = effectiveEnd ? effectiveEnd.getTime() : Infinity;
 
   store.reservations.forEach(reservation => {
     const chronoHistory = [...reservation.history].sort((a, b) =>
@@ -242,6 +282,9 @@ function analyzeStageWaits(store, granularity = "day") {
           const enterTime = enterTimes[entry.fromStatus];
           const leaveTime = new Date(entry.createdAt).getTime();
           if (enterTime != null && leaveTime >= enterTime) {
+            if (leaveTime < effectiveStartTime || leaveTime > effectiveEndTime) {
+              return;
+            }
             const duration = formatDurationMinutes(leaveTime - enterTime);
             const bucketKey = truncateToGranularity(entry.createdAt, granularity);
             if (!stageBuckets[stage.key][bucketKey]) {
@@ -280,12 +323,10 @@ function analyzeStageWaits(store, granularity = "day") {
       };
     });
 
-    const allValues = [];
     let totalCount = 0;
     let totalSum = 0;
     let overallPeak = 0;
     Object.values(stageBuckets[stage.key]).forEach(bucket => {
-      allValues.push(...bucket.values);
       totalCount += bucket.count;
       totalSum += bucket.sum;
       if (bucket.peak > overallPeak) {
@@ -307,6 +348,11 @@ function analyzeStageWaits(store, granularity = "day") {
 
   return {
     granularity,
+    range: {
+      startDate: effectiveStart ? formatLocalDateISO(effectiveStart) : null,
+      endDate: effectiveEnd ? formatLocalDateISO(effectiveEnd) : null,
+      isDefault: !startDate && !endDate
+    },
     periods: sortedKeys,
     stages: result
   };
@@ -533,8 +579,23 @@ async function handleApi(req, res, url) {
         sendJson(res, 400, { error: "时间粒度参数无效，可选 day、week、month" });
         return;
       }
+      const startDate = url.searchParams.get("startDate");
+      const endDate = url.searchParams.get("endDate");
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if (startDate && !datePattern.test(startDate)) {
+        sendJson(res, 400, { error: "startDate 日期格式无效，请使用 YYYY-MM-DD" });
+        return;
+      }
+      if (endDate && !datePattern.test(endDate)) {
+        sendJson(res, 400, { error: "endDate 日期格式无效，请使用 YYYY-MM-DD" });
+        return;
+      }
+      if (startDate && endDate && parseLocalDate(startDate) > parseLocalDate(endDate)) {
+        sendJson(res, 400, { error: "开始日期不能晚于结束日期" });
+        return;
+      }
       const store = readStore();
-      sendJson(res, 200, analyzeStageWaits(store, granularity));
+      sendJson(res, 200, analyzeStageWaits(store, granularity, startDate, endDate));
       return;
     }
 
