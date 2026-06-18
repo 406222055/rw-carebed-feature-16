@@ -27,6 +27,23 @@
   <main class="layout">
     <section class="stats-grid" id="statsGrid"></section>
 
+    <section class="panel analysis-panel" id="analysisPanel" hidden>
+      <div class="panel-title">
+        <h2>审批环节等待时长分析</h2>
+        <div class="analysis-controls">
+          <span class="muted">时间粒度</span>
+          <select id="granularitySelect">
+            <option value="day">按日</option>
+            <option value="week">按周</option>
+            <option value="month">按月</option>
+          </select>
+          <button id="refreshAnalysisBtn" type="button">刷新分析</button>
+        </div>
+      </div>
+      <div class="analysis-summary" id="analysisSummary"></div>
+      <div class="analysis-chart-area" id="analysisChartArea"></div>
+    </section>
+
     <section class="workspace">
       <aside class="panel new-panel">
         <div class="panel-title">

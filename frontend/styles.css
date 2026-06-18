@@ -357,6 +357,219 @@ textarea {
   }
 }
 
+.analysis-panel {
+  display: grid;
+  gap: 0;
+}
+
+.analysis-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.analysis-controls .muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.analysis-controls select {
+  width: 110px;
+}
+
+.analysis-controls button {
+  background: #12312f;
+}
+
+.analysis-controls button:hover {
+  background: #0b5f59;
+}
+
+.analysis-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.analysis-summary-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: linear-gradient(180deg, #fafcfc 0%, #ffffff 100%);
+}
+
+.analysis-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.analysis-summary-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.analysis-count {
+  font-size: 12px;
+  color: var(--muted);
+  background: #eef3f4;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.analysis-summary-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.analysis-metric {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #edf1f2;
+}
+
+.analysis-metric span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.analysis-metric strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--brand-dark);
+}
+
+.analysis-metric.analysis-peak strong {
+  color: var(--warn);
+}
+
+.analysis-empty {
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.analysis-chart-area {
+  padding: 16px;
+}
+
+.analysis-chart {
+  display: grid;
+  gap: 14px;
+}
+
+.analysis-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.analysis-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.analysis-legend-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+
+.analysis-swatch-reception { background: #0f766e; border-color: #0f766e; }
+.analysis-swatch-nurse { background: #2563eb; border-color: #2563eb; }
+.analysis-swatch-deposit { background: #b45309; border-color: #b45309; }
+
+.analysis-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 14px;
+  align-items: end;
+  min-height: 200px;
+  padding: 0 8px;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 8px;
+}
+
+.analysis-chart-column {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.analysis-bars-wrap {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 180px;
+}
+
+.analysis-bar-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  height: 180px;
+}
+
+.analysis-bar {
+  width: 16px;
+  border-radius: 3px 3px 0 0;
+  transition: opacity 0.15s;
+}
+
+.analysis-bar-group:hover .analysis-bar {
+  opacity: 0.8;
+}
+
+.analysis-bar-reception { background: #0f766e; }
+.analysis-bar-nurse { background: #2563eb; }
+.analysis-bar-deposit { background: #b45309; }
+.analysis-bar-peak { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.15) 0, rgba(255,255,255,0.15) 2px, transparent 2px, transparent 6px); }
+
+.analysis-period-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.analysis-chart-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+@media (max-width: 1100px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, minmax(120px, 1fr));
+  }
+
+  .analysis-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 680px) {
   .topbar {
     align-items: stretch;
@@ -371,5 +584,13 @@ textarea {
   .stats-grid,
   .meta-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .analysis-controls {
+    flex-wrap: wrap;
+  }
+
+  .analysis-summary-metrics {
+    grid-template-columns: 1fr;
   }
 }

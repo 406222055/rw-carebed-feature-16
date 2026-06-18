@@ -1,6 +1,8 @@
 const state = {
   role: "family",
-  overview: null
+  overview: null,
+  analysis: null,
+  granularity: "day"
 };
 
 const roleSelect = document.querySelector("#roleSelect");
@@ -10,6 +12,11 @@ const bedGrid = document.querySelector("#bedGrid");
 const form = document.querySelector("#reservationForm");
 const refreshBtn = document.querySelector("#refreshBtn");
 const toast = document.querySelector("#toast");
+const analysisPanel = document.querySelector("#analysisPanel");
+const analysisSummary = document.querySelector("#analysisSummary");
+const analysisChartArea = document.querySelector("#analysisChartArea");
+const granularitySelect = document.querySelector("#granularitySelect");
+const refreshAnalysisBtn = document.querySelector("#refreshAnalysisBtn");
 
 const careLabels = {
   low: "低护理",
@@ -54,11 +61,145 @@ async function loadOverview() {
   render();
 }
 
+async function loadAnalysis() {
+  if (state.role !== "director") {
+    state.analysis = null;
+    return;
+  }
+  try {
+    state.analysis = await request(`/api/approval-analysis?granularity=${state.granularity}`);
+  } catch (error) {
+    state.analysis = null;
+  }
+}
+
 function render() {
   renderStats();
   renderReservations();
   renderBeds();
+  renderAnalysis();
   form.querySelector("button").disabled = state.role !== "family";
+}
+
+function formatDurationLabel(minutes) {
+  if (minutes < 60) {
+    return `${minutes} 分钟`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours < 24) {
+    return mins > 0 ? `${hours} 小时 ${mins} 分` : `${hours} 小时`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days} 天 ${remHours} 小时` : `${days} 天`;
+}
+
+function formatPeriodLabel(isoString, granularity) {
+  const d = new Date(isoString);
+  if (granularity === "day") {
+    return d.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+  }
+  if (granularity === "week") {
+    const end = new Date(d);
+    end.setDate(end.getDate() + 6);
+    return `${d.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" })}~${end.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" })}`;
+  }
+  return d.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit" });
+}
+
+function renderAnalysis() {
+  if (state.role !== "director") {
+    analysisPanel.hidden = true;
+    return;
+  }
+  analysisPanel.hidden = false;
+
+  if (!state.analysis) {
+    analysisSummary.innerHTML = `<div class="analysis-empty">暂无分析数据，请点击"刷新分析"加载</div>`;
+    analysisChartArea.innerHTML = "";
+    return;
+  }
+
+  analysisSummary.innerHTML = state.analysis.stages.map(stage => `
+    <article class="analysis-summary-card">
+      <div class="analysis-summary-head">
+        <h3>${stage.label}</h3>
+        <span class="analysis-count">${stage.overall.count} 条记录</span>
+      </div>
+      <div class="analysis-summary-metrics">
+        <div class="analysis-metric">
+          <span>平均等待</span>
+          <strong>${formatDurationLabel(stage.overall.avg)}</strong>
+        </div>
+        <div class="analysis-metric analysis-peak">
+          <span>历史峰值</span>
+          <strong>${formatDurationLabel(stage.overall.peak)}</strong>
+        </div>
+      </div>
+    </article>
+  `).join("");
+
+  const periods = state.analysis.periods;
+  if (periods.length === 0) {
+    analysisChartArea.innerHTML = `<div class="analysis-empty">当前时间段内暂无审批流转记录</div>`;
+    return;
+  }
+
+  const maxPeak = Math.max(
+    ...state.analysis.stages.flatMap(s => s.series.map(p => Math.max(p.avg, p.peak))),
+    1
+  );
+
+  const stageColors = {
+    reception: "#0f766e",
+    nurse: "#2563eb",
+    deposit: "#b45309"
+  };
+
+  analysisChartArea.innerHTML = `
+    <div class="analysis-chart">
+      <div class="analysis-chart-legend">
+        ${state.analysis.stages.map(stage => `
+          <span class="analysis-legend-item">
+            <span class="analysis-legend-swatch analysis-swatch-${stage.key}"></span>
+            ${stage.label} 平均
+          </span>
+          <span class="analysis-legend-item analysis-legend-peak">
+            <span class="analysis-legend-swatch analysis-swatch-${stage.key}" style="opacity:0.35;border-style:dashed;"></span>
+            ${stage.label} 峰值
+          </span>
+        `).join("")}
+      </div>
+      <div class="analysis-chart-grid">
+        ${periods.map(period => {
+          const periodLabel = formatPeriodLabel(period, state.analysis.granularity);
+          const bars = state.analysis.stages.map(stage => {
+            const point = stage.series.find(p => p.period === period) || { avg: 0, peak: 0, count: 0 };
+            const avgHeight = Math.max(2, (point.avg / maxPeak) * 160);
+            const peakHeight = Math.max(2, (point.peak / maxPeak) * 160);
+            return `
+              <div class="analysis-bar-group" title="${stage.label}：平均 ${formatDurationLabel(point.avg)}，峰值 ${formatDurationLabel(point.peak)}（${point.count} 条）">
+                <div class="analysis-bar analysis-bar-${stage.key}" style="height:${avgHeight}px;"></div>
+                <div class="analysis-bar analysis-bar-peak analysis-bar-${stage.key}" style="height:${peakHeight}px;"></div>
+              </div>
+            `;
+          }).join("");
+          return `
+            <div class="analysis-chart-column">
+              <div class="analysis-bars-wrap">${bars}</div>
+              <div class="analysis-period-label">${periodLabel}</div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      <div class="analysis-chart-scale">
+        <span>0</span>
+        <span>${formatDurationLabel(Math.round(maxPeak / 2))}</span>
+        <span>${formatDurationLabel(maxPeak)}</span>
+      </div>
+    </div>
+  `;
 }
 
 function renderStats() {
@@ -221,12 +362,39 @@ function formatTime(value) {
   });
 }
 
-roleSelect.addEventListener("change", event => {
+roleSelect.addEventListener("change", async event => {
   state.role = event.target.value;
+  if (state.role === "director") {
+    await loadAnalysis();
+  }
   render();
 });
 form.addEventListener("submit", submitReservation);
 reservationList.addEventListener("click", runAction);
 refreshBtn.addEventListener("click", () => loadOverview().catch(error => showToast(error.message)));
+granularitySelect.addEventListener("change", async event => {
+  state.granularity = event.target.value;
+  await loadAnalysis();
+  render();
+});
+refreshAnalysisBtn.addEventListener("click", async () => {
+  try {
+    await loadAnalysis();
+    render();
+    showToast("审批分析已刷新");
+  } catch (error) {
+    showToast(error.message);
+  }
+});
 
-loadOverview().catch(error => showToast(error.message));
+(async function init() {
+  try {
+    await loadOverview();
+    if (state.role === "director") {
+      await loadAnalysis();
+      render();
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+})();

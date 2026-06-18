@@ -192,6 +192,126 @@ function decorate(store) {
   };
 }
 
+const STAGE_DEFINITIONS = [
+  { key: "reception", label: "初审", enterStatus: "submitted" },
+  { key: "nurse", label: "护理评估", enterStatus: "reception_approved" },
+  { key: "deposit", label: "押金确认", enterStatus: "nurse_approved" }
+];
+
+function truncateToGranularity(isoString, granularity) {
+  const d = new Date(isoString);
+  if (granularity === "day") {
+    d.setHours(0, 0, 0, 0);
+  } else if (granularity === "week") {
+    d.setHours(0, 0, 0, 0);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    d.setDate(diff);
+  } else if (granularity === "month") {
+    d.setHours(0, 0, 0, 0);
+    d.setDate(1);
+  }
+  return d.toISOString();
+}
+
+function formatDurationMinutes(ms) {
+  return Math.max(0, Math.round(ms / 60000));
+}
+
+function analyzeStageWaits(store, granularity = "day") {
+  const stageBuckets = {};
+  STAGE_DEFINITIONS.forEach(stage => {
+    stageBuckets[stage.key] = {};
+  });
+
+  store.reservations.forEach(reservation => {
+    const chronoHistory = [...reservation.history].sort((a, b) =>
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+    const enterTimes = {};
+    enterTimes.submitted = new Date(reservation.createdAt).getTime();
+
+    chronoHistory.forEach(entry => {
+      if (entry.toStatus) {
+        enterTimes[entry.toStatus] = new Date(entry.createdAt).getTime();
+      }
+
+      if (entry.fromStatus) {
+        const stage = STAGE_DEFINITIONS.find(s => s.enterStatus === entry.fromStatus);
+        if (stage) {
+          const enterTime = enterTimes[entry.fromStatus];
+          const leaveTime = new Date(entry.createdAt).getTime();
+          if (enterTime != null && leaveTime >= enterTime) {
+            const duration = formatDurationMinutes(leaveTime - enterTime);
+            const bucketKey = truncateToGranularity(entry.createdAt, granularity);
+            if (!stageBuckets[stage.key][bucketKey]) {
+              stageBuckets[stage.key][bucketKey] = { values: [], count: 0, sum: 0, peak: 0 };
+            }
+            const bucket = stageBuckets[stage.key][bucketKey];
+            bucket.values.push(duration);
+            bucket.count += 1;
+            bucket.sum += duration;
+            if (duration > bucket.peak) {
+              bucket.peak = duration;
+            }
+          }
+        }
+      }
+    });
+  });
+
+  const allBucketKeys = new Set();
+  STAGE_DEFINITIONS.forEach(stage => {
+    Object.keys(stageBuckets[stage.key]).forEach(k => allBucketKeys.add(k));
+  });
+  const sortedKeys = Array.from(allBucketKeys).sort();
+
+  const result = STAGE_DEFINITIONS.map(stage => {
+    const series = sortedKeys.map(key => {
+      const bucket = stageBuckets[stage.key][key];
+      if (!bucket) {
+        return { period: key, count: 0, avg: 0, peak: 0 };
+      }
+      return {
+        period: key,
+        count: bucket.count,
+        avg: bucket.count > 0 ? Math.round(bucket.sum / bucket.count) : 0,
+        peak: bucket.peak
+      };
+    });
+
+    const allValues = [];
+    let totalCount = 0;
+    let totalSum = 0;
+    let overallPeak = 0;
+    Object.values(stageBuckets[stage.key]).forEach(bucket => {
+      allValues.push(...bucket.values);
+      totalCount += bucket.count;
+      totalSum += bucket.sum;
+      if (bucket.peak > overallPeak) {
+        overallPeak = bucket.peak;
+      }
+    });
+
+    return {
+      key: stage.key,
+      label: stage.label,
+      overall: {
+        count: totalCount,
+        avg: totalCount > 0 ? Math.round(totalSum / totalCount) : 0,
+        peak: overallPeak
+      },
+      series
+    };
+  });
+
+  return {
+    granularity,
+    periods: sortedKeys,
+    stages: result
+  };
+}
+
 function findAvailableBed(store, careLevel) {
   return store.beds.find(bed => bed.status === "available" && bed.careLevel === careLevel)
     || store.beds.find(bed => bed.status === "available");
@@ -399,6 +519,22 @@ async function handleApi(req, res, url) {
 
     if (req.method === "GET" && url.pathname === "/api/overview") {
       sendJson(res, 200, decorate(readStore()));
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/approval-analysis") {
+      if (role !== "director") {
+        sendJson(res, 403, { error: "只有院长可以查看审批分析" });
+        return;
+      }
+      const granularity = url.searchParams.get("granularity") || "day";
+      const validGranularities = ["day", "week", "month"];
+      if (!validGranularities.includes(granularity)) {
+        sendJson(res, 400, { error: "时间粒度参数无效，可选 day、week、month" });
+        return;
+      }
+      const store = readStore();
+      sendJson(res, 200, analyzeStageWaits(store, granularity));
       return;
     }
 
